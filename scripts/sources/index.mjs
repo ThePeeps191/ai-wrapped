@@ -15,6 +15,7 @@ import reasonix from './reasonix.mjs';
 import { gemini, qwen } from './gemini.mjs';
 import copilot from './copilot.mjs';
 import commandcode from './commandcode.mjs';
+import { antigravity, antigravityCli } from './antigravity.mjs';
 
-export const SOURCES = [claudeCode, codex, opencode, grok, pi, omp, dsh, reasonix, gemini, qwen, copilot, kilo, commandcode];
+export const SOURCES = [claudeCode, codex, opencode, grok, pi, omp, dsh, reasonix, gemini, qwen, copilot, antigravity, antigravityCli, kilo, commandcode];
 export const byId = Object.fromEntries(SOURCES.map(s => [s.id, s]));

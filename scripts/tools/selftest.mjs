@@ -110,6 +110,37 @@ if (sqlite()) {
   db.close(); sqliteOk = true;
 }
 
+// ---------- Antigravity (desktop app and CLI share the SQLite + protobuf layout) ----------
+// A minimal protobuf encoder: fields as [number, value], value = number (varint) | string | Buffer | nested array.
+const vint = n => { const b = []; do { let x = n % 128; n = Math.floor(n / 128); if (n) x |= 128; b.push(x); } while (n); return Buffer.from(b); };
+const enc = fields => Buffer.concat(fields.map(([f, v]) => {
+  if (typeof v === 'number') return Buffer.concat([vint(f * 8), vint(v)]);
+  const b = Array.isArray(v) ? enc(v) : Buffer.from(v);
+  return Buffer.concat([vint(f * 8 + 2), vint(b.length), b]);
+}));
+const stamp = m => [[1, Math.floor((T0 + m * 60000) / 1000)], [2, 0]];
+function agyDb(rel, { prompt, model, usage, tool }) {
+  const f = put(rel, ''); fs.rmSync(f);
+  const db = new (sqlite().DatabaseSync)(f);
+  db.exec(`create table steps (idx integer, step_type integer, status integer, has_subtrajectory integer, metadata blob, error_details blob, permissions blob, task_details blob, render_info blob, step_payload blob, step_format integer);
+    create table gen_metadata (idx integer, data blob, size integer);
+    create table trajectory_metadata_blob (id text, data blob);`);
+  db.prepare('insert into trajectory_metadata_blob values (?,?)').run('t', enc([[1, [[1, 'file:///Users/me/agy-app']]], [2, stamp(0)]]));
+  const step = db.prepare('insert into steps (idx, step_type, metadata, step_payload) values (?,?,?,?)');
+  step.run(0, 14, enc([[1, stamp(0)]]), enc([[1, 14], [5, [[1, stamp(0)]]], [19, [[3, [[1, `<USER_REQUEST>${prompt}</USER_REQUEST><ADDITIONAL_METADATA>cwd</ADDITIONAL_METADATA>`]]]]]]));
+  step.run(1, 15, enc([[1, stamp(1)]]), enc([[1, 15], [5, [[1, stamp(1)]]], [20, [[1, 'Done.'], [7, [[1, 'c1'], [2, tool[0]], [3, JSON.stringify(tool[1])]]]]]]));
+  const gen = db.prepare('insert into gen_metadata values (?,?,?)');
+  const usageMsg = [[2, usage[0]], [3, usage[1]], [5, usage[2]], [9, 5], [11, 'resp-' + prompt.length]];
+  gen.run(0, enc([[1, [[4, usageMsg], [19, model]]], [2, 1]]), 0);
+  gen.run(1, enc([[1, [[4, []], [19, model]]], [2, 1]]), 0); // failed generation: no tokens, skipped
+  db.close();
+}
+if (sqlite()) {
+  agyDb('.gemini/antigravity/conversations/aaaaaaaa-1111-2222-3333-444444444444.db', { prompt: 'make the landing page', model: 'gemini-3-flash-a', usage: [100, 40, 900], tool: ['write_to_file', { TargetFile: '/Users/me/agy-app/index.html', CodeContent: 'x' }] });
+  agyDb('.gemini/antigravity-cli/conversations/bbbbbbbb-1111-2222-3333-444444444444.db', { prompt: 'run the tests', model: 'gemini-3.5-pro', usage: [50, 20, 300], tool: ['run_command', { CommandLine: 'git commit -m done', Cwd: '/Users/me/agy-app' }] });
+  put('.gemini/antigravity-cli/implicit/cccccccc-0000-0000-0000-000000000000.pb', Buffer.from([1, 2, 3])); // encrypted noise, ignored
+}
+
 // ---------- run the agent scan ----------
 const scan = await scanLocal({ year: YEAR, home: HOME, env: {}, log: () => {} });
 const src = scan.agg.sources;
@@ -119,7 +150,7 @@ check('Claude Code tokens (streamed copy counted once)', tok('claude-code'), 116
 check('Claude Code receipts: absolutely right', scan.agg.absolutelyRight, 1);
 check('Codex prompts (subagent copy skipped)', src.codex?.prompts, 1);
 check('Codex tokens (duplicate event and inherited history skipped)', tok('codex'), 550 + 230);
-check('Codex git commit', scan.agg.gitCommits, 1);
+check('git commits (Codex + Antigravity CLI)', scan.agg.gitCommits, sqlite() ? 2 : 1);
 check('Grok Build prompt (two chunks, one prompt)', src.grok?.prompts, 1);
 check('Grok Build tokens', tok('grok'), 3200);
 check('Pi tokens (message + off-transcript usage)', tok('pi'), 420 + 10);
@@ -130,7 +161,13 @@ check('Copilot CLI tokens (deltas skipped)', tok('copilot'), 200 + 40 + 600 + 10
 check('Copilot CLI git push', scan.agg.gitPushes, 1);
 check('Reasonix tokens from stats', tok('reasonix'), 200 + 50 + 800);
 check('Reasonix prompts from transcript', src.reasonix?.prompts, 1);
-if (sqliteOk) { check('Kilo prompts', src.kilo?.prompts, 1); check('Kilo tokens', tok('kilo'), 100 + 25 + 400); }
+if (sqliteOk) {
+  check('Kilo prompts', src.kilo?.prompts, 1); check('Kilo tokens', tok('kilo'), 100 + 25 + 400);
+  check('Antigravity app prompts (envelope stripped)', src.antigravity?.prompts, 1);
+  check('Antigravity app tokens (failed generation skipped)', tok('antigravity'), 100 + 40 + 900);
+  check('Antigravity CLI tokens', tok('antigravity-cli'), 50 + 20 + 300);
+  check('Antigravity first prompt text', [scan.agg.firstPrompt?.text].find(t => /landing|tests/.test(t)) ? 'clean' : scan.agg.firstPrompt?.text, 'clean');
+}
 else console.log('skip Kilo (no node:sqlite in this Node)');
 
 // ---------- chat exports ----------

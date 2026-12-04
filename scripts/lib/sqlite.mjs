@@ -18,7 +18,8 @@ export function sqlite() {
 export function openDb(file) {
   const m = sqlite();
   if (!m) return null;
-  return new m.DatabaseSync(file, { readOnly: true });
+  // Missing, locked or unreadable files count as "nothing here" rather than an error.
+  try { return new m.DatabaseSync(file, { readOnly: true }); } catch { return null; }
 }
 
 export function tables(db) {

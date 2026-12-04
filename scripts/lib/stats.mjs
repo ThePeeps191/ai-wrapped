@@ -15,6 +15,8 @@ export const SOURCE_INFO = {
   qwen: { label: 'Qwen Code', maker: 'Alibaba', kind: 'agent', color: '#615CED' },
   copilot: { label: 'Copilot CLI', maker: 'GitHub', kind: 'agent', color: '#A3F0C4' },
   kilo: { label: 'Kilo Code', maker: 'Kilo', kind: 'agent', color: '#F8F675' },
+  antigravity: { label: 'Antigravity', maker: 'Google', kind: 'agent', color: '#4285F4' },
+  'antigravity-cli': { label: 'Antigravity CLI', maker: 'Google', kind: 'agent', color: '#34A853' },
   commandcode: { label: 'Command Code', maker: 'Command Code', kind: 'agent', color: '#FF7AB8' },
   'claude-ai': { label: 'Claude app', maker: 'Anthropic', kind: 'chat', color: '#D97757' },
   chatgpt: { label: 'ChatGPT', maker: 'OpenAI', kind: 'chat', color: '#74AA9C' },
