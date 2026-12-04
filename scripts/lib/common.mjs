@@ -66,7 +66,7 @@ export const LANGS = {
   svg: 'SVG', tf: 'Terraform', prisma: 'Prisma', graphql: 'GraphQL', gql: 'GraphQL', gd: 'GDScript',
 };
 export function langOf(file) {
-  const base = path.basename(String(file)).toLowerCase();
+  const base = String(file).split(/[\\/]/).pop().toLowerCase();
   const ext = base === 'dockerfile' ? 'dockerfile' : base.includes('.') ? base.split('.').pop() : '';
   return LANGS[ext] || null;
 }
@@ -160,7 +160,8 @@ export function scoreReply(A, text) {
 export function projectName(cwd) {
   if (!cwd) return null;
   const root = String(cwd).split(/[\\/]\.(claude|codex|grok|opencode|pi)[\\/]worktrees[\\/]/)[0];
-  return path.basename(root.replace(/[\\/]+$/, '')).replace(/[-_][0-9a-f]{6,}$/i, '') || null;
+  // Split on both separators: path.basename on macOS/Linux would not split a Windows path.
+  return root.replace(/[\\/]+$/, '').split(/[\\/]/).pop().replace(/[-_][0-9a-f]{6,}$/i, '') || null;
 }
 
 // The recorder. One per worker (or per chat export). Sources open a session per conversation and

@@ -8,19 +8,20 @@ import { openDb, tables, sqlite } from '../lib/sqlite.mjs';
 
 const lines = col => `(length(${col}) - length(replace(${col}, char(10), '')) + (length(${col}) > 0))`;
 
-function dataDirs(ctx) {
-  const xdg = ctx.env.XDG_DATA_HOME ? path.join(ctx.env.XDG_DATA_HOME, 'opencode') : null;
-  return homeDirs(ctx, 'OPENCODE_DATA_DIR', [xdg || '.local/share/opencode', 'AppData/Roaming/ai.opencode.desktop', 'Library/Application Support/ai.opencode.desktop'].filter(Boolean));
+// The same XDG layout on every OS, Windows included (C:\Users\<you>\.local\share\opencode).
+function dataDirs(ctx, app, envVar) {
+  const xdg = ctx.env.XDG_DATA_HOME ? path.join(ctx.env.XDG_DATA_HOME, app) : path.join('.local', 'share', app);
+  return homeDirs(ctx, envVar, [xdg]);
 }
 
-function emit(R, ctx, sessions, msgs, parts) {
+function emit(R, ctx, sessions, msgs, parts, source) {
   // sessions: Map id -> {parent, dir, title}; msgs/parts sorted by session then time.
   const bySession = new Map();
   for (const m of msgs) { const s = bySession.get(m.session_id) || bySession.set(m.session_id, { msgs: [], parts: new Map() }).get(m.session_id); s.msgs.push(m); }
   for (const p of parts) { const s = bySession.get(p.session_id); if (!s) continue; const l = s.parts.get(p.message_id) || s.parts.set(p.message_id, []).get(p.message_id); l.push(p); }
   for (const [sid, { msgs: ms, parts: pm }] of bySession) {
     const meta = sessions.get(sid) || {};
-    const S = R.session({ source: 'opencode', id: sid, cwd: meta.dir || ms.find(m => m.cwd)?.cwd || null, sub: !!meta.parent });
+    const S = R.session({ source, id: sid, cwd: meta.dir || ms.find(m => m.cwd)?.cwd || null, sub: !!meta.parent });
     for (const m of ms) {
       const ts = Number(m.created) || Number(m.time_created);
       const ps = pm.get(m.id) || [];
@@ -51,7 +52,7 @@ function emit(R, ctx, sessions, msgs, parts) {
   }
 }
 
-function scanDb(file, R, ctx) {
+function scanDb(file, R, ctx, source) {
   const db = openDb(file);
   if (!db) return;
   try {
@@ -73,13 +74,13 @@ function scanDb(file, R, ctx) {
         coalesce(${lines("json_extract(data,'$.state.input.content')")}, 0) + coalesce(${lines("json_extract(data,'$.state.input.newString')")}, 0) lines,
         json_extract(data,'$.state.time.end') end
       from part where time_created >= ? and time_created < ? and json_extract(data,'$.type') in ('text','tool') order by session_id, time_created`).all(y0, y1);
-    R.fileSeen('opencode', fs.statSync(file).size);
-    emit(R, ctx, sessions, msgs, parts);
+    R.fileSeen(source, fs.statSync(file).size);
+    emit(R, ctx, sessions, msgs, parts, source);
   } finally { try { db.close(); } catch {} }
 }
 
 // Legacy JSON storage: storage/session/<project>/<id>.json, storage/message/<sid>/<id>.json, storage/part/<mid>/<id>.json.
-function scanStorage(dir, R, ctx) {
+function scanStorage(dir, R, ctx, source) {
   const sessions = new Map();
   for (const f of walkFiles(path.join(dir, 'session'), n => n.endsWith('.json'))) { const s = readJson(f.file); if (s?.id) sessions.set(s.id, { parent: s.parentID, dir: s.directory, title: s.title }); }
   const msgs = [], parts = [];
@@ -97,26 +98,33 @@ function scanStorage(dir, R, ctx) {
   }
   const key = x => (x.session_id || '') + String(x.time_created || 0).padStart(15, '0');
   msgs.sort((a, b) => (key(a) < key(b) ? -1 : 1)); parts.sort((a, b) => (key(a) < key(b) ? -1 : 1));
-  if (msgs.length) R.fileSeen('opencode', 0);
-  emit(R, ctx, sessions, msgs, parts);
+  if (msgs.length) R.fileSeen(source, 0);
+  emit(R, ctx, sessions, msgs, parts, source);
 }
 
-export default {
-  id: 'opencode', label: 'OpenCode', maker: 'Anomaly',
-  find(ctx) {
-    const tasks = [];
-    for (const dir of dataDirs(ctx)) {
-      let ents = []; try { ents = fs.readdirSync(dir); } catch {}
-      for (const n of ents) if (/^opencode(-.*)?\.db$/.test(n)) {
-        if (!sqlite()) { ctx.note('opencode', 'OpenCode keeps its history in SQLite; Node 22.13 or newer is needed to read it.'); continue; }
-        const st = fs.statSync(path.join(dir, n)); tasks.push({ file: path.join(dir, n), size: st.size, group: 'opencode:' + dir, kind: 'db' });
+function makeSource(id, label, maker, app, envVar, dbRe) {
+  return {
+    id, label, maker,
+    find(ctx) {
+      const tasks = [];
+      for (const dir of dataDirs(ctx, app, envVar)) {
+        let ents = []; try { ents = fs.readdirSync(dir); } catch {}
+        for (const n of ents) if (dbRe.test(n)) {
+          if (!sqlite()) { ctx.note(id, `${label} keeps its history in SQLite; Node 22.13 or newer is needed to read it.`); continue; }
+          const st = fs.statSync(path.join(dir, n)); tasks.push({ file: path.join(dir, n), size: st.size, group: id + ':' + dir, kind: 'db' });
+        }
+        if (fs.existsSync(path.join(dir, 'storage', 'message'))) tasks.push({ file: path.join(dir, 'storage'), size: 0, group: id + ':' + dir, kind: 'storage' });
       }
-      if (fs.existsSync(path.join(dir, 'storage', 'message'))) tasks.push({ file: path.join(dir, 'storage'), size: 0, group: 'opencode:' + dir, kind: 'storage' });
-    }
-    return tasks;
-  },
-  parse(task, R, ctx) {
-    if (task.kind === 'db') scanDb(task.file, R, ctx);
-    else scanStorage(task.file, R, ctx);
-  },
-};
+      return tasks;
+    },
+    parse(task, R, ctx) {
+      if (task.kind === 'db') scanDb(task.file, R, ctx, id);
+      else scanStorage(task.file, R, ctx, id);
+    },
+  };
+}
+
+export const opencode = makeSource('opencode', 'OpenCode', 'Anomaly', 'opencode', 'OPENCODE_DATA_DIR', /^opencode(-[\w.-]+)?\.db$/);
+// Kilo CLI and the new Kilo Code extension are OpenCode forks with the same database schema.
+export const kilo = makeSource('kilo', 'Kilo Code', 'Kilo', 'kilo', 'KILO_DATA_DIR', /^kilo(-[\w.-]+)?\.db$/);
+export default opencode;

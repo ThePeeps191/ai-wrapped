@@ -143,7 +143,7 @@ export default {
           dd.history = true; dd.prompts++; A.prompts++; src.prompts++; add.prompts++;
           A.srcDays['claude-code'] ||= {}; A.srcDays['claude-code'][k] = (A.srcDays['claude-code'][k] || 0) + 1;
           A.hours[d.getHours()]++; A.weekdays[d.getDay()]++;
-          if (!A.firstPrompt || d.getTime() < A.firstPrompt.ts) A.firstPrompt = { ts: d.getTime(), text: t.replace(/\s+/g, ' ').slice(0, 160), project: o.project ? path.basename(o.project) : null, source: 'claude-code' };
+          if (!A.firstPrompt || d.getTime() < A.firstPrompt.ts) A.firstPrompt = { ts: d.getTime(), text: t.replace(/\s+/g, ' ').slice(0, 160), project: projectName(o.project), source: 'claude-code' };
         }
       } catch {}
       try {
