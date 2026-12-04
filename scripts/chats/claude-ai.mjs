@@ -17,7 +17,8 @@ export default {
   detect(arc) {
     // Newer exports split into conversations-000.zip, ... holding conversations-000.json (or conversations.json).
     const f = arc.find(/(^|\/)conversations(-\d+)?\.json$/)[0];
-    if (!f) return false;
+    // projects-000.zip from the same export: one projects/<uuid>.json per project.
+    if (!f) return arc.find(/(^|\/)projects\/[0-9a-f-]{20,}\.json$/).length > 0 && !arc.find(/mapping|prod-grok/).length;
     const head = arc.read(f).subarray(0, 4000).toString('utf8');
     return /"chat_messages"|"sender"\s*:\s*"human"/.test(head) || (/"uuid"/.test(head) && !/"mapping"/.test(head));
   },
@@ -51,6 +52,8 @@ export default {
       }
     }
     const pj = arc.find(/(^|\/)projects\.json$/)[0];
-    if (pj) { try { const projects = arc.json(pj); if (Array.isArray(projects)) summary.projects += projects.filter(p => !p?.created_at || new Date(p.created_at).getFullYear() === R.year).length; } catch {} }
+    const inYear = p => p && !p.is_starter_project && (!p.created_at || new Date(p.created_at).getFullYear() === R.year);
+    if (pj) { try { const projects = arc.json(pj); if (Array.isArray(projects)) summary.projects += projects.filter(inYear).length; } catch {} }
+    for (const f of arc.find(/(^|\/)projects\/[0-9a-f-]{20,}\.json$/)) { try { if (inYear(arc.json(f))) summary.projects++; } catch {} }
   },
 };
