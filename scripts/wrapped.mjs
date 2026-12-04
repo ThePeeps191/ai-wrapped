@@ -26,11 +26,13 @@ const SKILL = path.resolve(HERE, '..');
 const argv = process.argv.slice(2);
 const has = f => argv.includes('--' + f);
 const arg = (name, def) => { const i = argv.indexOf('--' + name); return i === -1 ? def : (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true); };
+// A leading ~ is expanded here too: shells leave it alone inside quotes, and Windows never expands it.
+const home = p => (typeof p === 'string' ? p.replace(/^~(?=$|[\\/])/, os.homedir()) : p);
 const args = name => argv.flatMap((a, i) => (a === '--' + name && argv[i + 1] && !argv[i + 1].startsWith('--') ? [argv[i + 1]] : []));
 const list = v => (v && v !== true ? String(v).split(',').map(s => s.trim()).filter(Boolean) : null);
 const YEAR = Number(arg('year', new Date().getFullYear()));
 const OPEN = !has('no-open');
-const OUT_DIR = path.resolve(String(arg('out', path.join(os.homedir(), 'ai-wrapped'))));
+const OUT_DIR = path.resolve(home(String(arg('out', path.join(os.homedir(), 'ai-wrapped')))));
 const STDOUT_BUNDLE = has('bundle-stdout');
 const log = (...a) => process.stderr.write(a.join(' ') + '\n');
 const SAVE = !has('no-save') && !STDOUT_BUNDLE;
@@ -39,11 +41,11 @@ const SAVE = !has('no-save') && !STDOUT_BUNDLE;
 const config = loadConfig();
 let changed = false;
 if (arg('machine-name') && arg('machine-name') !== true) { config.machineName = String(arg('machine-name')); changed = true; }
-if (arg('sync') && arg('sync') !== true) { config.syncDir = path.resolve(String(arg('sync'))); changed = true; }
+if (arg('sync') && arg('sync') !== true) { config.syncDir = path.resolve(home(String(arg('sync')))); changed = true; }
 if (has('no-sync') && config.syncDir) { delete config.syncDir; changed = true; }
 for (const r of args('remote')) if (!config.remotes.includes(r)) { config.remotes.push(r); changed = true; }
 if (has('forget-remotes')) { config.remotes = []; changed = true; }
-const chatArgs = args('chat').map(p => path.resolve(p));
+const chatArgs = args('chat').map(p => path.resolve(home(p)));
 for (const c of chatArgs) if (!config.chats.includes(c)) { config.chats.push(c); changed = true; }
 if (has('forget-chats')) { config.chats = []; changed = true; }
 if (changed && SAVE) saveConfig(config);
@@ -80,7 +82,7 @@ if (config.syncDir) {
   others.push(...r.bundles); notes.push(...r.notes);
   if (r.bundles.length) log(`  sync folder: stats from ${r.bundles.map(b => b.machine.name).join(', ')}`);
 }
-for (const f of args('bundle')) {
+for (const f of args('bundle').map(home)) {
   try { const b = parseBundle(fs.readFileSync(f, 'utf8'), path.basename(f)); if (b.year !== YEAR) notes.push(`${path.basename(f)} is for ${b.year}, not ${YEAR}.`); else if (b.machine.id !== machine.id) others.push(b); }
   catch (e) { notes.push(e.message); }
 }

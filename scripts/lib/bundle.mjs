@@ -32,7 +32,7 @@ export function machineInfo(config) {
     id: config.machineId,
     name: config.machineName || host,
     platform: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : process.platform === 'linux' ? 'Linux' : process.platform,
-    tz: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone || (o => `UTC${o <= 0 ? '+' : '-'}${Math.abs(o / 60)}`)(new Date().getTimezoneOffset()),
   };
 }
 
@@ -104,10 +104,12 @@ export function readBundles(dir, year, skipMachineId) {
 // bundle comes back on stdout. Needs key-based SSH (the run is non-interactive) and Node 18+ on the remote.
 export function fetchRemote(host, { year, skillDir, nodePath = null, log = () => {} }) {
   return new Promise((resolve, reject) => {
-    const remoteDir = '$HOME/.ai-wrapped/remote';
+    // POSIX sh on the remote (macOS, Linux). A non-login SSH shell often lacks the user's PATH, so common
+    // Node install spots (Homebrew, nvm, Volta, fnm) are tried too.
+    const remoteDir = '"$HOME/.ai-wrapped/remote"';
     const node = nodePath ? `'${nodePath.replace(/'/g, `'\\''`)}'` :
-      '"$(command -v node || ls -1d $HOME/.nvm/versions/node/*/bin/node /opt/homebrew/bin/node /usr/local/bin/node $HOME/.volta/bin/node $HOME/.local/share/fnm/aliases/default/bin/node 2>/dev/null | tail -n 1)"';
-    const cmd = `mkdir -p ${remoteDir} && tar -C ${remoteDir} -xf - && N=${node} && [ -n "$N" ] && "$N" ${remoteDir}/scripts/wrapped.mjs --bundle-stdout --year ${Number(year)} || { echo "AIW_NO_NODE" >&2; exit 3; }`;
+      '"$(command -v node || ls -1d "$HOME"/.nvm/versions/node/*/bin/node /opt/homebrew/bin/node /usr/local/bin/node "$HOME"/.volta/bin/node "$HOME"/.local/share/fnm/aliases/default/bin/node 2>/dev/null | tail -n 1)"';
+    const cmd = `mkdir -p ${remoteDir} && tar -C ${remoteDir} -xf - && N=${node}; if [ -z "$N" ]; then echo AIW_NO_NODE >&2; exit 3; fi; "$N" "$HOME/.ai-wrapped/remote/scripts/wrapped.mjs" --bundle-stdout --year ${Number(year)}`;
     log(`  asking ${host} for its stats over SSH...`);
     const tar = spawn('tar', ['-C', skillDir, '-cf', '-', 'scripts'], { stdio: ['ignore', 'pipe', 'pipe'] });
     const ssh = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=12', host, cmd], { stdio: ['pipe', 'pipe', 'pipe'] });

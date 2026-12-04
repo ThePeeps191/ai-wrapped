@@ -1,21 +1,22 @@
 ---
-name: claude-wrapped
-description: Use when someone says "claude wrapped", "/claude-wrapped", "my Claude Wrapped", "my year with Claude", "my year in Claude Code", or asks for a Spotify Wrapped style recap of how they used Claude. Reads the local Claude Code history on this computer (sessions, prompts, models, skills, tools, projects, hours), plus a claude.ai chat export if they give one, then builds a Wrapped-style story page with music, a guess-the-number quiz, a Claude personality, and a shareable 1080x1920 summary card, presented by AIS. Nothing is uploaded.
-argument-hint: [path to claude.ai export zip] [--year 2026] [--name Alex]
+name: ai-wrapped
+description: Use when someone says "ai wrapped", "/ai-wrapped", "claude wrapped", "my year with AI", "my year in Claude Code / Codex / OpenCode / Grok", or asks for a Spotify Wrapped style recap of how they used AI. Reads the local history of AI coding agents on this computer (Claude Code, Codex, OpenCode, Grok Build, Pi, oh-my-pi, DeepSeek dsh, Reasonix, Gemini CLI, Qwen Code, Copilot CLI, Kilo, Command Code), merges stats from the person's other computers (synced folder or SSH), plus any web chat exports they give (claude.ai, ChatGPT, Grok, DeepSeek), then builds a Wrapped-style story page with music, an agent lineup, a quiz, an AI personality, and a shareable 1080x1920 card. Nothing is uploaded.
+argument-hint: [--chat <export zip>]... [--sync <folder>] [--remote you@host] [--year 2026] [--name Alex]
 ---
 
-# Claude Wrapped
+# AI Wrapped
 
-One command turns a person's Claude history into a Spotify Wrapped style story: up to 23 full-screen slides with a soundtrack, then a share card they can save and post. Everything runs on their computer. No API key, no install, no upload.
+One command turns a person's AI history into a Spotify Wrapped style story: full-screen slides with a soundtrack, then a share card. Everything runs on their computers. No API key, no install, no upload.
 
-It reads two sources:
+It reads three kinds of source:
 
-- **Claude Code session logs** on this computer. Always read, and the main source.
-- **A claude.ai chat export**, only when the user provides one. It adds their Claude app chats to the same story, plus an "In the Claude app" slide.
+- **AI coding agents on this computer.** Always read and found automatically.
+- **Their other computers.** Each one writes a small stats file (counts, not logs). It merges through a synced folder, a file they copy, or SSH.
+- **Web chat exports** they download from claude.ai, ChatGPT, Grok or DeepSeek. Only included when they hand them over.
 
 ## Run it
 
-1. Check Node is there (18 or newer):
+1. Check Node (22.15+ is best; 18+ works but skips OpenCode, Kilo, newer Codex and dsh):
 
    ```bash
    node --version
@@ -23,53 +24,72 @@ It reads two sources:
 
    If it's missing, tell them to install Node LTS from nodejs.org and stop.
 
-2. Work out whether there's a chat export to include:
-   - If they gave a path to a claude.ai export (a `.zip`, the unzipped folder, or `conversations.json`), pass it with `--chat`.
-   - If they say they downloaded their export but didn't give a path, look for the newest `data-*.zip` in their Downloads folder, tell them which file you found, and confirm before using it. It holds their private chats.
-   - Otherwise run without `--chat`. Don't ask about an export unless step 3 finds no Claude Code history.
-
-3. Build the Wrapped. Pass any other arguments they gave (`--year`, `--name`). The script prints progress to stderr and the finished page path to stdout, then opens the page in their browser.
+2. See what's on this computer, and the saved settings:
 
    ```bash
-   node "<this skill folder>/scripts/wrapped.mjs" [--chat "<export path>"]
+   node "<this skill folder>/scripts/wrapped.mjs" --sources
    ```
 
-   - Big histories take a minute or two (about 2 minutes for 30 GB). Run it in the background if your harness allows, and tell them it's scanning.
-   - `--no-open` skips opening the browser. `--out <dir>` changes where files go (default `~/claude-wrapped/`).
-   - `--year 2025` builds an earlier year if their history reaches back that far.
-   - If it exits saying there's no history, they've barely used Claude Code on this computer. If they mostly use the Claude app, walk them through the export: on claude.ai or Claude Desktop, Settings > Privacy > Export data. Anthropic emails a download link that expires after 24 hours and isn't available from the phone apps. On Team and Enterprise plans an owner may have to allow it. Then run again with `--chat`.
-   - If it says it couldn't read the export, it still builds from the Claude Code logs when there are any. Tell them what failed.
+   This lists each agent with history here, plus the sync folder, remotes and saved chat exports.
 
-4. Read the JSON written next to the page (`claude-wrapped-<year>.json`) and give them a short teaser, without spoiling the reveals: their hours, top model, and that a personality is waiting at the end. Then give the page path and tell them to turn the sound on and tap through.
+3. Ask, in one short message, which extras they want. Skip anything they've already set up (step 2 shows it):
+   - **Other computers.** "Do you use AI agents on another computer too?" If yes:
+     - If both machines sync a cloud folder (iCloud Drive, OneDrive, Dropbox, Google Drive), suggest `--sync "<folder>/AI Wrapped"`; `--sources` prints a suggestion. They also run AI Wrapped once on the other machine with the same `--sync` folder.
+     - If the other machine is a Mac or Linux box reachable by SSH with keys, use `--remote user@host`. It needs Node there. Password-only SSH won't work.
+     - Otherwise: run `--bundle-only` there, copy the file it prints, and pass `--bundle <file>` here.
+   - **Web chats.** "Want to include web chats? I can read exports from claude.ai, ChatGPT, Grok and DeepSeek." For each service they pick, give the export steps from the table below. If they say they already downloaded one, look for the newest matching zip in Downloads (claude.ai: `data-*.zip`; ChatGPT: a zip with `conversations*.json`; Grok: one with `prod-grok-backend.json`; DeepSeek: one with `conversations.json`). Tell them which file you found and confirm before using it, since it holds their private chats.
 
-5. If `coverage.partial` is true in the JSON, tell them in one line: Claude Code deletes sessions older than 30 days by default, so the Claude Code part of their Wrapped starts on `coverage.codeFirstDay`. Adding `"cleanupPeriodDays": 400` to `~/.claude/settings.json` keeps a full year for next time. Don't change their settings for them unless they ask. If they also use the Claude app, a chat export fills in the rest of the year, because claude.ai keeps chat history.
+   | Service | Export |
+   |---|---|
+   | claude.ai / Claude Desktop | Settings > Privacy > Export data. Emailed link, expires in 24 hours, not on the phone apps. Team/Enterprise owners may have to allow it. Big accounts get several zips; pass every one. |
+   | ChatGPT | Settings > Data controls > Export data. Emailed link, can take up to a few days, expires in 24 hours. Not on Business/Enterprise. |
+   | Grok | accounts.x.ai/data (or grok.com Settings > Data). Emailed link. |
+   | DeepSeek | chat.deepseek.com Settings > Data > Export all history. |
+
+   If they don't want extras, or would rather add them later, go straight on.
+
+4. Build it, passing what they chose (and `--year` or `--name` if given). Settings (`--sync`, `--remote`, `--chat`) are remembered in `~/.ai-wrapped/config.json`, so later runs reuse them.
+
+   ```bash
+   node "<this skill folder>/scripts/wrapped.mjs" [--chat "<export>"]... [--sync "<folder>"] [--remote user@host]
+   ```
+
+   - Big histories take a minute or two. Run it in the background if you can, and tell them it's scanning.
+   - Progress goes to stderr; the page path is the last line on stdout. The page opens in their browser (`--no-open` skips that).
+   - Lines starting `Note:` explain anything skipped: an old Node, an export it couldn't read, a remote it couldn't reach, iCloud files not downloaded yet, a duplicate machine. Pass these on in plain words.
+   - If it exits saying there's no history, they haven't used a supported agent on this computer this year. Offer `--year <last year>`, their other computers, or chat exports.
+
+5. Read `ai-wrapped-<year>.json` next to the page and give a short teaser without spoiling the reveals: their hours, how many agents (and computers) it covered, the top model, and that a personality is waiting at the end. Then give the page path and tell them to turn the sound on and tap through.
+
+6. If `coverage.partial` is true, tell them in one line: Claude Code deletes transcripts after 30 days by default, so detail before `coverage.claudeFirstDay` comes only from its daily stats cache. Adding `"cleanupPeriodDays": 400` to `~/.claude/settings.json` keeps a full year. Don't change their settings unless they ask.
 
 ## What's in the story
 
-Cover, first prompt of the year (typed out), days active as twelve little calendars with the longest streak, a guess-the-hours quiz, hours with Claude, prompts and words (as a shelf of novels), top model reveal, top projects, the Claude app (chats, messages, artifacts, projects, files, longest chat; only with an export), most-played skills, Claude's toolbox, use-case "genres", languages, the Claude clock (peak hour and a time-of-day label), the biggest day, the receipts (please, thank you, "You're absolutely right", Esc presses), the API-price value of the year, a top-percent estimate, the Claude personality (12 types plus a four-letter code), and the share card.
+Cover, first prompt of the year, days active as twelve calendars, a guess-the-hours quiz, hours with AI, prompts and words, **your AI lineup** (every agent and chat app, ranked), **your computers** (with more than one), top model across every lab, top projects, web chats, most-played skills, the toolbox, genres, languages, the AI clock, the biggest day, the receipts, the value at API prices, a top-percent estimate, the AI personality (13 types plus a four-letter code), and the share card. Slides without data are skipped.
 
-Slides without data are skipped. A chat-only Wrapped has no model, skills, tools, languages, value, or top-percent slides, because the export doesn't carry that data.
-
-Controls: tap the right side to go forward, the left side to go back, press and hold to pause. Arrow keys, space, `p` (pause), and `m` (mute) work on desktop. `?mute=1` on the URL starts muted. `?demo=1` shows sample data.
+Controls: tap the right side to go forward, the left to go back, press and hold to pause. Arrow keys, space, `p` and `m` work on desktop. `?mute=1` starts muted, `?demo=1` shows sample data, and `?slide=<id>` opens one slide.
 
 ## Privacy
 
-- The scan reads `~/.claude/projects/**.jsonl`, `~/.claude/history.jsonl`, and `~/.claude/stats-cache.json` (or `CLAUDE_CONFIG_DIR` if set), plus the export file they point it at. Nothing leaves the machine.
-- The page shows the first prompt of the year, project folder names, and the title of their longest chat. The share card never shows prompt text, project names, or chat titles, so it's safe to post.
-- Say so if they ask whether it's safe to share.
+- Everything runs on their computers. The only network use is the SSH connection to their own machine, and only when they ask for `--remote`.
+- The page shows the first prompt of the year, project folder names, and the longest chat's title. The share card never shows those, so it's safe to post. Say so if they ask.
+- Stats files (`~/ai-wrapped/machines/`, and the sync folder if set) hold counts, the first prompt, and project names. Session ids are hashed.
 
 ## Files
 
-- `scripts/wrapped.mjs`: walks the history, runs the scan on worker threads, merges the chat export, computes the stats, writes the JSON and the page.
-- `scripts/scan-worker.mjs`: parses Claude Code transcripts (models, tools, skills, slash commands, MCP, languages, use cases, receipts, active time).
-- `scripts/chat-export.mjs`: reads the claude.ai export (zip, folder, or `conversations.json`) into the same shape.
-- `scripts/common.mjs`: the scoring rules both readers share (genres, receipts, word counts).
-- `assets/template.html`: the story player, music engine, and share card. The data and the AIS logos are inlined into it, so the output is one self-contained HTML file.
-- `assets/ais-logo-on-*.png`: the AIS horizontal lockup for the "Presented by" footer. Never recolor it or add effects.
+- `scripts/wrapped.mjs`: the command. It scans, writes this machine's stats file, merges other machines and chat exports, and renders.
+- `scripts/lib/scan.mjs` + `scripts/scan-worker.mjs`: run every agent reader on worker threads.
+- `scripts/sources/*.mjs`: one reader per agent. `index.mjs` lists them.
+- `scripts/chats/*.mjs`: web chat export readers, auto-detected from contents.
+- `scripts/lib/common.mjs`: the shared recorder and scoring rules (genres, receipts, tool names).
+- `scripts/lib/bundle.mjs`: per-machine stats files, the sync folder, SSH, and duplicate detection.
+- `scripts/lib/stats.mjs`, `pricing.mjs`, `prices.json`: the numbers on the slides, and list prices from models.dev.
+- `scripts/tools/selftest.mjs`: fixture tests for every format.
+- `assets/template.html`: the story player, music, and share card. The data is inlined, so the output is one file.
 
 ## Estimates
 
-- Hours are wall-clock time with Claude actively working or being prompted, with gaps over 10 minutes cut. Parallel sessions and chats are counted once, and the "Claude logged X hours" line shows the summed total.
-- Value uses Anthropic list prices per model on Claude Code token counts. Chats add nothing to it, since the export has no token counts. It isn't what a subscriber paid, and the slide says so.
-- The top percent comes from a log-normal fit to Anthropic's published Claude Code figure (about $13 per active day on average, under $30 for 90% of users). It's an estimate, and the slide footnote says that too.
-- The claude.ai export format isn't published. The reader accepts both message shapes seen so far (a `text` field and `content` blocks). If a real export reads as zero chats, check its `conversations.json` against `chat-export.mjs`.
+- Hours are wall-clock time with an agent active, with gaps over 10 minutes cut. Parallel sessions count once; "your agents logged X hours" is the summed total.
+- Tokens include cache reads, which are most of every agent's tokens. Copies of a parent's history in forked and subagent logs (Codex, dsh, Grok Build) are counted once.
+- Value is tokens times each model's list price, from the built-in models.dev snapshot (or OpenCode's newer local copy). It falls back to the agent's own logged cost when there's no list price. It isn't what a subscriber paid, and the slide says so.
+- The top percent compares daily value with Anthropic's published Claude Code figure (about $13 per active day, under $30 for 90% of users), the only per-user benchmark published. The slide footnote says so.

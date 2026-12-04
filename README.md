@@ -1,98 +1,164 @@
-# Claude Wrapped
+# AI Wrapped
 
-Your year with Claude, told like Spotify Wrapped. Type `/claude-wrapped` in Claude Code, and it turns the history already on your computer into a story: your hours, top model, most-played skills, your biggest day, the receipts, and your Claude personality, with its own music and a share card at the end.
+Your year with AI, told like Spotify Wrapped. One command reads the history your AI coding agents already keep on your computer (Claude Code, Codex, OpenCode, Grok Build, Pi, DeepSeek dsh, Reasonix, and more). It adds stats from your other computers and any web chat exports you hand it (claude.ai, ChatGPT, Grok, DeepSeek), then builds one story: your hours, your agent lineup, top model, biggest day, the receipts, and your AI personality. It comes with its own music and ends on a share card.
 
-Presented by AIS. An unofficial fan project, not affiliated with Anthropic or Spotify.
+Everything runs locally. Nothing is uploaded.
 
-![Claude Wrapped slides: cover, hours, top model, receipts, personality, and the share card](docs/hero.jpg)
-
-## What you'll get
-
-Up to 23 full-screen slides you tap through like a story, with a soundtrack that builds as the reveals get bigger. These screenshots use sample data from a made-up user, so yours will show your own numbers.
+An unofficial fan project, not affiliated with Anthropic, OpenAI, xAI, DeepSeek, or Spotify. Forked from [Claude Wrapped](https://github.com/nateherkai/claude-wrapped) by AIS.
 
 | | | | |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/cover.jpg" width="180" alt="Cover slide"> | <img src="docs/first-prompt.jpg" width="180" alt="Your first prompt of the year"> | <img src="docs/days.jpg" width="180" alt="Days active as twelve calendars"> | <img src="docs/hours.jpg" width="180" alt="Hours with Claude"> |
-| Cover | First prompt | Days active | Hours (after a quiz) |
-| <img src="docs/top-model.jpg" width="180" alt="Top model reveal"> | <img src="docs/skills.jpg" width="180" alt="Most-played skills"> | <img src="docs/receipts.jpg" width="180" alt="The receipts"> | <img src="docs/personality.jpg" width="180" alt="Claude personality"> |
-| Top model | Top skills | The receipts | Your personality |
+| <img src="docs/cover.png" width="180" alt="Cover slide"> | <img src="docs/lineup.png" width="180" alt="Your AI lineup"> | <img src="docs/machines.png" width="180" alt="Stats across two computers"> | <img src="docs/model.png" width="180" alt="Top model"> |
+| Cover | Your AI lineup | Every computer | Top model |
+| <img src="docs/chat.png" width="180" alt="Web chats"> | <img src="docs/receipts.png" width="180" alt="The receipts"> | <img src="docs/persona.png" width="180" alt="AI personality"> | <img src="docs/summary.png" width="180" alt="Share card"> |
+| Web chats | The receipts | Your personality | The share card |
 
-Along the way it also covers your top projects, Claude's toolbox, your genres, languages, your Claude clock, your biggest day, what your year would have cost at API prices, and roughly where you rank.
+The screenshots use sample data from a made-up user. Yours will show your own numbers.
 
-At the end you get a 1080x1920 share card in four colors. It leaves out your prompts and project names, so it's safe to post.
+## What it reads
 
-| | | | |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/card-1.jpg" width="180" alt="Share card, orange"> | <img src="docs/card-2.jpg" width="180" alt="Share card, purple"> | <img src="docs/card-3.jpg" width="180" alt="Share card, dark"> | <img src="docs/card-4.jpg" width="180" alt="Share card, pink"> |
+**AI coding agents on this computer.** It finds them on its own, with no setup:
+
+| Agent | Where it looks (macOS / Linux; Windows uses the same paths under `C:\Users\<you>`) |
+|---|---|
+| Claude Code | `~/.claude/projects` (plus `history.jsonl` and `stats-cache.json` for days whose transcripts were deleted) |
+| Codex (CLI, IDE, app) | `~/.codex/sessions`, `archived_sessions` (including zstd-compressed `.jsonl.zst`) |
+| OpenCode | `~/.local/share/opencode/opencode.db` (and older `storage/` JSON) |
+| Grok Build | `~/.grok/sessions/**/updates.jsonl` |
+| Pi, oh-my-pi | `~/.pi/agent/sessions`, `~/.omp/agent/sessions` |
+| DeepSeek dsh (CLI and desktop) | `~/.dsh/sessions` |
+| Reasonix | `~/.reasonix` (Windows: `%APPDATA%\reasonix`) |
+| Gemini CLI, Qwen Code | `~/.gemini/tmp`, `~/.qwen/projects` |
+| Copilot CLI | `~/.copilot/session-state` |
+| Kilo Code, Command Code | `~/.local/share/kilo/kilo.db`, `~/.commandcode/projects` |
+
+Each agent's usual env var override works too (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_DATA_DIR`, `GROK_HOME`, `PI_CODING_AGENT_DIR`, `DSH_HOME`, `REASONIX_HOME`, `GEMINI_CLI_HOME`, `QWEN_HOME`, `COPILOT_HOME`). Run `node scripts/wrapped.mjs --sources` to see what it finds.
+
+**Your other computers.** See [Use more than one computer](#use-more-than-one-computer).
+
+**Web chats, if you want them.** These are exports you download from each service. See [Add your web chats](#add-your-web-chats).
 
 ## Install
 
-You need [Claude Code](https://claude.com/claude-code) and Node 18 or newer (`node --version`; get it at [nodejs.org](https://nodejs.org)).
+You need Node 22.15 or newer (`node --version`; get it at [nodejs.org](https://nodejs.org)). Node 18 still works, but it skips the agents that store history in SQLite or zstd (OpenCode, Kilo, newer Codex, dsh) and says so.
 
-**Easiest:** open Claude Code and paste this:
+**As a Claude Code skill.** Open Claude Code and paste:
 
 ```
-Install the skill from https://github.com/nateherkai/claude-wrapped into my ~/.claude/skills/claude-wrapped folder
+Install the skill from https://github.com/ThePeeps191/ai-wrapped into my ~/.claude/skills/ai-wrapped folder
 ```
 
-**Or do it yourself:**
-
-Mac or Linux:
+**Or clone it yourself.** Mac or Linux:
 
 ```bash
-git clone https://github.com/nateherkai/claude-wrapped ~/.claude/skills/claude-wrapped
+git clone https://github.com/ThePeeps191/ai-wrapped ~/.claude/skills/ai-wrapped
 ```
 
 Windows (PowerShell):
 
 ```powershell
-git clone https://github.com/nateherkai/claude-wrapped "$env:USERPROFILE\.claude\skills\claude-wrapped"
+git clone https://github.com/ThePeeps191/ai-wrapped "$env:USERPROFILE\.claude\skills\ai-wrapped"
 ```
+
+It doesn't need Claude Code. The folder can live anywhere, and any agent that runs shell commands (Codex, OpenCode, Grok Build, and so on) can run it for you.
 
 ## Run
 
-Start a new Claude Code chat and type:
-
-```
-/claude-wrapped
-```
-
-Claude scans your history, builds the page, and opens it in your browser. Turn the sound on and tap through. At the end, pick a color and save your card.
-
-You can also run it without Claude:
+In Claude Code, type `/ai-wrapped`. Or run it yourself:
 
 ```bash
-node ~/.claude/skills/claude-wrapped/scripts/wrapped.mjs
+node ~/.claude/skills/ai-wrapped/scripts/wrapped.mjs
 ```
 
-Options: `--year 2025`, `--name Alex`, `--chat <export zip>`, `--out <folder>`, `--no-open`.
+It scans, builds the page, and opens it in your browser. Turn the sound on and tap through. At the end, pick a color and save your card.
 
-The page is saved to `~/claude-wrapped/claude-wrapped-<year>.html`. It's one file, so you can open it again any time.
+The page is saved to `~/ai-wrapped/ai-wrapped-<year>.html`. It's one self-contained file.
 
-## Use the Claude app too?
+| Option | What it does |
+|---|---|
+| `--year 2025` | Build an earlier year |
+| `--name Alex` | The name on the cover and card |
+| `--chat <export>` | Add a web chat export (repeatable) |
+| `--sync <folder>` | Share stats with your other computers through this folder (remembered) |
+| `--remote you@host` | Pull another computer's stats over SSH (remembered) |
+| `--bundle <file>` | Merge one machine's stats file |
+| `--bundle-only` | Write this machine's stats file and stop |
+| `--only codex,grok` / `--skip pi` | Limit which agents are read |
+| `--sources` | List what it can find here, then stop |
+| `--out <folder>`, `--no-open` | Where files go; don't open the browser |
 
-Your Claude Code history is on your computer, but your Claude app chats live on claude.ai. To add them:
+`--forget-remotes`, `--forget-chats` and `--no-sync` clear the remembered settings in `~/.ai-wrapped/config.json`.
 
-1. On claude.ai or Claude Desktop, go to Settings > Privacy and click "Export data". It can't be done from the phone apps.
-2. Anthropic emails you a download link. Download the zip right away, because the link expires after 24 hours.
-3. Run `/claude-wrapped` and tell Claude where the zip is, for example "use my export at ~/Downloads/data-2026-12-01.zip".
+## Use more than one computer
 
-You don't need to unzip it. On Team and Enterprise plans an owner may need to allow exports first. If you only use the Claude app, you still run this from Claude Code.
+Each computer scans only its own logs and writes a small stats file: counts, not your logs. When you build on one machine, it merges every computer's file into one Wrapped. There are three ways to move the files.
 
-The export format isn't published, so if your export reads as zero chats, the script prints what it found. Please open an issue with that output (not your chats).
+**1. A folder you already sync (easiest).** Pick a folder in iCloud Drive, OneDrive, Dropbox, Google Drive or Syncthing, and run this once on each computer:
+
+```bash
+node scripts/wrapped.mjs --sync "$HOME/Library/Mobile Documents/com~apple~CloudDocs/AI Wrapped"   # Mac, iCloud Drive
+node scripts/wrapped.mjs --sync "$env:USERPROFILE\OneDrive\AI Wrapped"                             # Windows PowerShell, OneDrive
+```
+
+Run `--sources` to see a suggested folder for this computer. From then on, every run writes this computer's file into that folder and merges the others. Build on whichever machine you like. If iCloud hasn't downloaded a file yet, the script tells you.
+
+**2. SSH.** From one computer, pull another's stats live:
+
+```bash
+node scripts/wrapped.mjs --remote you@macbook.local
+```
+
+The other computer needs Node 18+ and key-based SSH (Remote Login on a Mac, `ssh-copy-id` from the building machine). It must be a Mac or Linux box, since the remote command uses a POSIX shell; to pull from a Windows PC, use option 1. AI Wrapped copies its scripts over, runs them there, and reads the stats back. Nothing stays installed.
+
+**3. By hand.** Run `node scripts/wrapped.mjs --bundle-only` on the other computer. Copy the file it prints (in `~/ai-wrapped/machines/`) over any way you like, then build with `--bundle <that file>`.
+
+If the same logs show up on two machines (a synced `~/.claude`, say), the duplicate machine is detected by its session ids and skipped, so nothing counts twice. Each machine's hours are counted in its own local time.
+
+## Add your web chats
+
+Your web chats live on each company's servers. To include them, ask each service for an export, download the zip, and pass it with `--chat` (repeat for each one). You don't need to unzip anything; the service is detected from the file contents.
+
+| Service | How to export | Wait |
+|---|---|---|
+| claude.ai / Claude Desktop | Settings > Privacy > Export data | Email link, expires in 24 hours. Not from the phone apps. Team/Enterprise owners may need to allow it. Big accounts get several zips: pass them all. |
+| ChatGPT | Settings > Data controls > Export data | Email link, up to a few days, expires in 24 hours. Not available on Business/Enterprise. |
+| Grok | accounts.x.ai/data (or grok.com Settings > Data) | Email link, usually minutes. |
+| DeepSeek | chat.deepseek.com Settings > Data > Export all history | Download link. |
+
+```bash
+node scripts/wrapped.mjs --chat ~/Downloads/data-2026-12-01.zip --chat ~/Downloads/chatgpt-export.zip
+```
+
+Export paths are remembered, so later runs include them automatically. Chats add time, prompts, words, models, and a chat slide, but no token counts, because the exports don't carry any. If an export reads as zero chats, the script prints which fields it saw. Please open an issue with that output (not your chats).
 
 ## Privacy
 
-Everything runs on your computer and nothing is uploaded. The page shows your first prompt of the year, your project folder names, and your longest chat's title. The share card leaves all of those out, so it's safe to post.
+- Everything runs on your computers. Nothing is uploaded, and there's no account or API key.
+- The page shows your first prompt of the year, project folder names, and your longest chat's title. The share card leaves all of those out, so it's safe to post.
+- A machine stats file holds counts, your first prompt, and project names, so treat it like the page. Session ids in it are hashed.
+- Prices come from a built-in snapshot of public list prices ([models.dev](https://models.dev)); nothing is fetched.
+
+## Estimates
+
+- **Hours** are wall-clock time with an agent working or being prompted. Gaps over 10 minutes are cut, and parallel sessions count once. "Your agents logged X hours" is the summed total.
+- **Tokens** include cache reads, which are most of any agent's tokens. Many dashboards leave cache reads out, which is why they can look 10 to 20 times lower. Forked and subagent sessions that copy their parent's history are only counted once.
+- **Value** is your tokens times each model's public list price. Where a model has no list price, the agent's own logged cost is used. If you're on a subscription, this is not what you paid.
+- **Top percent** compares your daily value with the only published per-user figure, Anthropic's for Claude Code (about $13 per active day on average, under $30 for 90% of users). It's an estimate, and the slide says so.
 
 ## Want a full year next time?
 
-Claude Code deletes sessions older than 30 days by default. To keep a whole year, add this to `~/.claude/settings.json`:
+Claude Code deletes transcripts older than 30 days by default. AI Wrapped fills in older days from its stats cache, but to keep everything, add this to `~/.claude/settings.json`:
 
 ```json
 { "cleanupPeriodDays": 400 }
 ```
 
+Gemini CLI also deletes chats after 30 days by default (`general.sessionRetention`).
+
+## Contributing
+
+`node scripts/tools/selftest.mjs` builds a fake home folder with every supported format and checks the counts. It runs the same on macOS, Linux and Windows. To add an agent, add a reader in `scripts/sources/` (see `index.mjs` for the shape) and a fixture to the self-test. `node scripts/tools/build-prices.mjs` refreshes the price snapshot.
+
 ## License
 
-MIT. The AIS logo in `assets/` is a trademark of AI Automation Society and isn't covered by the license.
+MIT.
