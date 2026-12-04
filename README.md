@@ -2,7 +2,7 @@
 
 Your year with AI, told like Spotify Wrapped. One command reads the history your AI coding agents already keep on your computer (Claude Code, Codex, OpenCode, Grok Build, Pi, DeepSeek dsh, Reasonix, and more). It adds stats from your other computers and any web chat exports you hand it (claude.ai, ChatGPT, Grok, DeepSeek), then builds one story: your hours, your agent lineup, top model, biggest day, the receipts, and your AI personality. It comes with its own music and ends on a share card.
 
-Everything runs locally. Nothing is uploaded.
+Everything runs locally. Your logs never leave your computers.
 
 An unofficial fan project, not affiliated with Anthropic, OpenAI, xAI, DeepSeek, or Spotify. Forked from [Claude Wrapped](https://github.com/nateherkai/claude-wrapped) by AIS.
 
@@ -79,6 +79,8 @@ The page is saved to `~/ai-wrapped/ai-wrapped-<year>.html`. It's one self-contai
 | `--year 2025` | Build an earlier year |
 | `--name Alex` | The name on the cover and card |
 | `--chat <export>` | Add a web chat export (repeatable) |
+| `--add-computer` | Set up a private GitHub repo for your other computers' stats and print what to paste there |
+| `--send <you/repo>` | On another computer: upload its stats to that repo, then stop |
 | `--sync <folder>` | Share stats with your other computers through this folder (remembered) |
 | `--remote you@host` | Pull another computer's stats over SSH (remembered) |
 | `--bundle <file>` | Merge one machine's stats file |
@@ -91,9 +93,19 @@ The page is saved to `~/ai-wrapped/ai-wrapped-<year>.html`. It's one self-contai
 
 ## Use more than one computer
 
-Each computer scans only its own logs and writes a small stats file: counts, not your logs. When you build on one machine, it merges every computer's file into one Wrapped. There are three ways to move the files.
+Each computer scans only its own logs and writes a small stats file: counts, not your logs. When you build on one machine, it merges every computer's file into one Wrapped.
 
-**1. A folder you already sync (easiest).** Pick a folder in iCloud Drive, OneDrive, Dropbox, Google Drive or Syncthing, and run this once on each computer:
+**The easy way: let the agents do it.** In Claude Code, run `/ai-wrapped` and say yes when it asks about other computers. Or run `node scripts/wrapped.mjs --add-computer` yourself. It creates a private repo on your GitHub, `<you>/ai-wrapped-sync`, as a mailbox, and gives you one sentence to paste into an AI agent on your other computer:
+
+```
+Install the AI Wrapped skill from https://github.com/ThePeeps191/ai-wrapped into ~/.claude/skills/ai-wrapped (or update it if it's already there), then use it to send this computer's stats to <you>/ai-wrapped-sync
+```
+
+That agent installs AI Wrapped, scans the computer, and uploads its stats file. Go back and build: every build pulls in all your computers, and also drops its own stats in the repo, so any of them can build. Both computers need the [GitHub CLI](https://cli.github.com) signed in to the same account (`gh auth login`). With no agent on the other computer, run the terminal fallback the setup prints, `--send <you>/ai-wrapped-sync`.
+
+Other ways to move the files:
+
+**1. A folder you already sync.** Pick a folder in iCloud Drive, OneDrive, Dropbox, Google Drive or Syncthing, and run this once on each computer:
 
 ```bash
 node scripts/wrapped.mjs --sync "$HOME/Library/Mobile Documents/com~apple~CloudDocs/AI Wrapped"   # Mac, iCloud Drive
@@ -133,7 +145,7 @@ Export paths are remembered, so later runs include them automatically. Chats add
 
 ## Privacy
 
-- Everything runs on your computers. Nothing is uploaded, and there's no account or API key.
+- Everything runs on your computers. Your logs are never uploaded, and there's no account or API key. The only thing that ever leaves a computer is its stats file, and only to a place you set up for your own computers: your private GitHub repo, your synced folder, or SSH.
 - The page shows your first prompt of the year, project folder names, and your longest chat's title. The share card leaves all of those out, so it's safe to post.
 - A machine stats file holds counts, your first prompt, and project names, so treat it like the page. Session ids in it are hashed.
 - Prices come from a built-in snapshot of public list prices ([models.dev](https://models.dev)); nothing is fetched.

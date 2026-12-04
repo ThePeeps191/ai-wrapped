@@ -7,6 +7,8 @@
 //                    [--bundle <file>]... [--only a,b] [--skip a,b] [--out <dir>] [--no-open]
 //   node wrapped.mjs --bundle-only        just write this machine's stats bundle (for another machine to merge)
 //   node wrapped.mjs --sources            list which agents have history here, then stop
+//   node wrapped.mjs --add-computer       set up a private GitHub repo as the mailbox for your other computers
+//   node wrapped.mjs --send <you/repo>    (on another computer) upload this machine's stats there, then stop
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +17,8 @@ import { execSync, spawn } from 'node:child_process';
 import { scanLocal } from './lib/scan.mjs';
 import { mergeAgg, newAgg } from './lib/common.mjs';
 import { computeData, isChat, sourceLabel } from './lib/stats.mjs';
-import { loadConfig, saveConfig, machineInfo, makeBundle, writeBundle, readBundles, parseBundle, fetchRemote, dedupeBundles, unpackMinutes, suggestSyncDirs } from './lib/bundle.mjs';
+import { loadConfig, saveConfig, machineInfo, makeBundle, writeBundle, readBundles, parseBundle, fetchRemote, dedupeBundles, unpackMinutes, suggestSyncDirs, bundleName } from './lib/bundle.mjs';
+import { ensureSyncRepo, sendBundle, fetchBundles, DEFAULT_REPO_NAME } from './lib/github.mjs';
 import { scanChats } from './chats/index.mjs';
 import { SOURCES } from './sources/index.mjs';
 
@@ -48,15 +51,48 @@ if (has('forget-remotes')) { config.remotes = []; changed = true; }
 const chatArgs = args('chat').map(p => path.resolve(home(p)));
 for (const c of chatArgs) if (!config.chats.includes(c)) { config.chats.push(c); changed = true; }
 if (has('forget-chats')) { config.chats = []; changed = true; }
+const repoArg = v => (v && v !== true ? String(v).replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '') : null);
+if (repoArg(arg('sync-repo'))) { config.syncRepo = repoArg(arg('sync-repo')); changed = true; }
+if (has('no-sync-repo') && config.syncRepo) { delete config.syncRepo; changed = true; }
+if (repoArg(arg('send'))) { config.sendRepo = repoArg(arg('send')); changed = true; }
 if (changed && SAVE) saveConfig(config);
 const machine = machineInfo(config);
+
+// The skill's own GitHub URL, for the line you paste on your other computer.
+const skillRepo = (() => {
+  try { const u = execSync(`git -C "${SKILL}" remote get-url origin`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); if (/github\.com/.test(u)) return u.replace(/\.git$/, '').replace(/^git@github\.com:/, 'https://github.com/'); } catch {}
+  return 'https://github.com/ThePeeps191/ai-wrapped';
+})();
+
+// ---------- add another computer: make the private mailbox repo, print what to paste over there ----------
+if (has('add-computer')) {
+  let r;
+  try { r = ensureSyncRepo(repoArg(arg('add-computer')) || DEFAULT_REPO_NAME); }
+  catch (e) { log(`Couldn't set up the sync repo: ${e.message}`); process.exit(2); }
+  config.syncRepo = r.repo; saveConfig(config);
+  log(r.created ? `Created the private repo ${r.repo}. It's the mailbox your other computers drop their stats into.` : `Using your private repo ${r.repo}.`);
+  log(`
+On your other computer, open Claude Code (or Codex, OpenCode, Grok Build, any agent that can run commands) and paste:
+
+  Install the AI Wrapped skill from ${skillRepo} into ~/.claude/skills/ai-wrapped (or update it if it's already there), then use it to send this computer's stats to ${r.repo}
+
+No agent on that computer? Run this in its terminal instead:
+
+  git clone ${skillRepo} ~/.claude/skills/ai-wrapped
+  node ~/.claude/skills/ai-wrapped/scripts/wrapped.mjs --send ${r.repo}
+
+That computer needs Node 18+ and the GitHub CLI signed in to the same account (gh auth login).
+When it says "Sent", come back here and build: every build now pulls in your other computers.`);
+  console.log(r.repo);
+  process.exit(0);
+}
 
 if (has('sources')) {
   const notes = [];
   const ctx = { year: YEAR, home: os.homedir(), env: process.env, note: (s, m) => notes.push([s, m]) };
   for (const s of SOURCES) { let n = 0; try { n = s.find(ctx).length; } catch {} log(`${n ? '✓' : '·'} ${s.label.padEnd(14)} ${n ? n.toLocaleString() + ' files' : 'no history here'}`); }
   for (const [s, m] of notes) log(`  ${sourceLabel(s)}: ${m}`);
-  log(`\nThis machine: ${machine.name} (${machine.platform}). Sync folder: ${config.syncDir || 'none'}. Remotes: ${config.remotes.join(', ') || 'none'}. Saved chat exports: ${config.chats.length}.`);
+  log(`\nThis machine: ${machine.name} (${machine.platform}). Other computers via GitHub: ${config.syncRepo || 'not set up'}${config.sendRepo ? ` (this one sends to ${config.sendRepo})` : ''}. Sync folder: ${config.syncDir || 'none'}. SSH remotes: ${config.remotes.join(', ') || 'none'}. Saved chat exports: ${config.chats.length}.`);
   if (!config.syncDir) { const s = suggestSyncDirs(); if (s.length) log(`Suggested sync folder: ${s[0]}`); }
   process.exit(0);
 }
@@ -73,10 +109,38 @@ if (hasLocal) {
   const saved = [writeBundle(path.join(OUT_DIR, 'machines'), own)];
   if (config.syncDir) { try { saved.push(writeBundle(config.syncDir, own)); } catch (e) { log(`  Couldn't write to the sync folder ${config.syncDir}: ${e.message}`); } }
   if (has('bundle-only')) { log(`\nWrote this machine's stats (${own.agg.prompts.toLocaleString()} prompts) to:`); for (const f of saved) log('  ' + f); console.log(saved.at(-1)); process.exit(0); }
-} else if (has('bundle-only')) { log('No agent history on this computer to bundle.'); process.exit(2); }
+} else if (has('bundle-only') || has('send')) { log('No AI agent history from ' + YEAR + ' on this computer, so there is nothing to send.'); process.exit(2); }
+
+// ---------- send this computer's stats to the builder's private repo, then stop ----------
+if (has('send')) {
+  const repo = config.sendRepo;
+  if (!repo) { log('Which repo? Pass it: --send <you>/ai-wrapped-sync (the computer that builds your Wrapped prints it).'); process.exit(2); }
+  try {
+    const r = sendBundle(repo, own, bundleName(YEAR, machine));
+    const agents = Object.entries(own.agg.sources).filter(([, s]) => s.prompts || s.tokens).map(([k]) => sourceLabel(k));
+    const tokens = Object.values(own.agg.sources).reduce((a, s) => a + (s.tokens || 0), 0);
+    log(`\nSent. ${machine.name} (${machine.platform}): ${own.agg.prompts.toLocaleString()} prompts and ${(tokens / 1e9).toFixed(2)}B tokens from ${agents.join(', ')}, to ${repo} (${Math.round(r.bytes / 1024)} KB, counts only).`);
+    log(`Go back to the computer that builds your Wrapped and build it. To refresh these numbers later, run --send again.`);
+    console.log(`${repo}/${r.file}`);
+    process.exit(0);
+  } catch (e) { log(`Couldn't send: ${e.message}`); process.exit(2); }
+}
 
 // ---------- 2. other computers ----------
 const others = [], notes = [];
+if (config.syncRepo) {
+  try {
+    // Drop this computer's stats in too, so any of your computers can build the Wrapped.
+    if (hasLocal) sendBundle(config.syncRepo, own, bundleName(YEAR, machine));
+    const r = fetchBundles(config.syncRepo, YEAR);
+    if (r.note) notes.push(r.note);
+    for (const f of r.files) {
+      try { const b = parseBundle(f.text, f.name); if (b.year === YEAR && b.machine.id !== machine.id) { b.machine.via = 'github'; others.push(b); } } catch (e) { notes.push(e.message); }
+    }
+    const got = others.filter(b => b.machine.via === 'github');
+    log(got.length ? `  ${config.syncRepo}: stats from ${got.map(b => b.machine.name).join(', ')}` : `  ${config.syncRepo}: no other computers have sent stats yet`);
+  } catch (e) { notes.push(`GitHub sync (${config.syncRepo}): ${e.message}`); }
+}
 if (config.syncDir) {
   const r = readBundles(config.syncDir, YEAR, machine.id);
   others.push(...r.bundles); notes.push(...r.notes);

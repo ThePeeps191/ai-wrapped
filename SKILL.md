@@ -14,7 +14,18 @@ It reads three kinds of source:
 - **Their other computers.** Each one writes a small stats file (counts, not logs). It merges through a synced folder, a file they copy, or SSH.
 - **Web chat exports** they download from claude.ai, ChatGPT, Grok or DeepSeek. Only included when they hand them over.
 
-## Run it
+## Which role are you?
+
+The skill has two jobs. Work out which one from what the person said.
+
+- **Sender.** The message asks you to *send this computer's stats* to a repo such as `<someone>/ai-wrapped-sync`. Usually it was pasted from the other computer and says "install the AI Wrapped skill ... then use it to send this computer's stats to ...". Do only this:
+  1. If the skill isn't installed yet, clone it (`git clone <url> ~/.claude/skills/ai-wrapped`). If it is, update it (`git -C ~/.claude/skills/ai-wrapped pull`).
+  2. Check `node --version` (18+) and `gh auth status`. If gh is missing, tell them to install it (Mac: `brew install gh`; Windows: `winget install GitHub.cli`; Linux: their package manager) and to run `gh auth login` themselves with the same GitHub account. Don't sign in for them.
+  3. Run `node "<skill folder>/scripts/wrapped.mjs" --send <owner/repo>`.
+  4. Pass on the "Sent ..." line: how many prompts and tokens, from which agents. Tell them to go back to the other computer and build. Don't build a Wrapped here unless they ask.
+- **Builder** (everything else): this computer makes the Wrapped. Follow the steps below.
+
+## Run it (builder)
 
 1. Check Node (22.15+ is best; 18+ works but skips OpenCode, Kilo, newer Codex and dsh):
 
@@ -33,10 +44,17 @@ It reads three kinds of source:
    This lists each agent with history here, plus the sync folder, remotes and saved chat exports.
 
 3. Ask, in one short message, which extras they want. Skip anything they've already set up (step 2 shows it):
-   - **Other computers.** "Do you use AI agents on another computer too?" If yes:
-     - If both machines sync a cloud folder (iCloud Drive, OneDrive, Dropbox, Google Drive), suggest `--sync "<folder>/AI Wrapped"`; `--sources` prints a suggestion. They also run AI Wrapped once on the other machine with the same `--sync` folder.
-     - If the other machine is a Mac or Linux box reachable by SSH with keys, use `--remote user@host`. It needs Node there. Password-only SSH won't work.
-     - Otherwise: run `--bundle-only` there, copy the file it prints, and pass `--bundle <file>` here.
+   - **Other computers.** "Do you use AI agents on another computer too (a laptop, a work Mac)?" If yes, walk them through it. The easiest way is a private GitHub repo that acts as a mailbox:
+     1. Check `gh auth status`. If gh isn't installed or signed in, ask them to install it and run `gh auth login` (they type that themselves; suggest `! gh auth login`).
+     2. Ask before creating anything: "I'll create a private repo, `<their login>/ai-wrapped-sync`, on your GitHub. Each computer drops a small stats file there (counts, your first prompt and project names, never your logs). OK?"
+     3. On yes, run `node "<skill folder>/scripts/wrapped.mjs" --add-computer`. It creates the repo, or reuses it, and prints one sentence to paste into an AI agent on the other computer, plus a terminal fallback. Show them that text exactly, in a code block.
+     4. Tell them to run it on the other computer, and to come back and say "done" when that agent reports "Sent". Wait for them.
+     5. Then build (step 4). The build pulls every computer's stats from the repo. It also drops this computer's stats there, so any of their computers can build later. Repeat for each extra computer, using the same pasted sentence.
+
+     Alternatives, if they'd rather not use GitHub:
+     - A cloud folder both machines sync (iCloud Drive, OneDrive, Dropbox, Google Drive): `--sync "<folder>/AI Wrapped"` on both. `--sources` prints a suggestion.
+     - SSH to a Mac or Linux box with key-based login and Node: `--remote user@host`.
+     - By hand: `--bundle-only` there, copy the file it prints, `--bundle <file>` here.
    - **Web chats.** "Want to include web chats? I can read exports from claude.ai, ChatGPT, Grok and DeepSeek." For each service they pick, give the export steps from the table below. If they say they already downloaded one, look for the newest matching zip in Downloads (claude.ai: `data-*.zip`; ChatGPT: a zip with `conversations*.json`; Grok: one with `prod-grok-backend.json`; DeepSeek: one with `conversations.json`). Tell them which file you found and confirm before using it, since it holds their private chats.
 
    | Service | Export |
@@ -71,7 +89,7 @@ Controls: tap the right side to go forward, the left to go back, press and hold 
 
 ## Privacy
 
-- Everything runs on their computers. The only network use is the SSH connection to their own machine, and only when they ask for `--remote`.
+- Everything runs on their computers. The only network use is what they set up for their other computers: their own private GitHub repo (`--add-computer`, `--send`), or SSH to their own machine (`--remote`). Raw logs never leave a machine.
 - The page shows the first prompt of the year, project folder names, and the longest chat's title. The share card never shows those, so it's safe to post. Say so if they ask.
 - Stats files (`~/ai-wrapped/machines/`, and the sync folder if set) hold counts, the first prompt, and project names. Session ids are hashed.
 
@@ -83,6 +101,7 @@ Controls: tap the right side to go forward, the left to go back, press and hold 
 - `scripts/chats/*.mjs`: web chat export readers, auto-detected from contents.
 - `scripts/lib/common.mjs`: the shared recorder and scoring rules (genres, receipts, tool names).
 - `scripts/lib/bundle.mjs`: per-machine stats files, the sync folder, SSH, and duplicate detection.
+- `scripts/lib/github.mjs`: the private GitHub repo mailbox (`--add-computer`, `--send`), through the gh CLI.
 - `scripts/lib/stats.mjs`, `pricing.mjs`, `prices.json`: the numbers on the slides, and list prices from models.dev.
 - `scripts/tools/selftest.mjs`: fixture tests for every format.
 - `assets/template.html`: the story player, music, and share card. The data is inlined, so the output is one file.
