@@ -79,11 +79,25 @@ export default {
         const m = o.message || {};
         if (!m.model || m.model === '<synthetic>') return;
         const u = m.usage || {};
-        const first = S.reply(ts, {
-          id: m.id || o.uuid, model: m.model,
-          usage: { input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens },
-        });
-        if (first) R.A.webSearches += u.server_tool_use?.web_search_requests || 0;
+        const usage = { input: u.input_tokens || 0, output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite: u.cache_creation_input_tokens || 0 };
+        const mid = m.id || o.uuid;
+        const first = S.reply(ts, { id: mid, model: m.model, usage });
+        const tok = usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
+        if (first) {
+          R.A.webSearches += u.server_tool_use?.web_search_requests || 0;
+          seenUsage.set(mid, usage);
+          if (new Date(ts).getFullYear() === ctx.year) { const k = m.model + '|' + dayKey(new Date(ts)); (R.A.ccDay ||= {})[k] = (R.A.ccDay[k] || 0) + tok; }
+        } else if (seenUsage.has(mid)) {
+          // A response written over several lines while streaming: if a later line reports more, add the difference.
+          const prev = seenUsage.get(mid), delta = {};
+          let more = 0;
+          for (const f of ['input', 'output', 'cacheRead', 'cacheWrite']) { delta[f] = Math.max(0, usage[f] - prev[f]); more += delta[f]; }
+          if (more) {
+            for (const f in delta) prev[f] += delta[f];
+            S.reply(ts, { model: m.model, usage: delta, countTurn: false });
+            if (new Date(ts).getFullYear() === ctx.year) { const k = m.model + '|' + dayKey(new Date(ts)); (R.A.ccDay ||= {})[k] = (R.A.ccDay[k] || 0) + more; }
+          }
+        }
         for (const b of Array.isArray(m.content) ? m.content : []) {
           if (b.type === 'text' && typeof b.text === 'string') { if (first || b.text.length >= 5) S.say(b.text); }
           else if (b.type === 'tool_use') {
@@ -117,6 +131,7 @@ export default {
       S.prompt(ts, t, { dedupeKey: pid && pid + ':' + t.length });
     };
 
+    const seenUsage = new Map();
     readChunks(file, line);
     if (!S.project) S.project = folder;
     S.finish();
@@ -156,15 +171,39 @@ export default {
           if (!dd.msgs && a.messageCount) dd.msgs = Math.round(a.messageCount / 2);
           A.srcDays['claude-code'] ||= {}; A.srcDays['claude-code'][a.date] ||= 1;
         }
-        // Token totals per model for days whose transcripts are gone. No input/output split, so they
-        // are priced later at the blended rate seen for that model.
+        // Claude Code's stats cache (what /stats shows) keeps per-day, per-model token totals after the
+        // transcripts are deleted, and on some days holds more than the transcripts that remain. The two
+        // overlap only in part (the cache counts some subagent work, not all), so neither is added on top
+        // of the other: per model, the total becomes the larger of the two. The shortfall is spread over
+        // the days where the cache has more. Comparing per model over the whole span avoids double
+        // counting when the two disagree on which day a session belongs to. The additions have no
+        // input/output split, so they are priced at the blended rate seen for that model.
+        const last = sc.lastComputedDate || '9999-12-31';
+        const main = A.ccDay || {};
+        const per = {};
         for (const d of sc.dailyModelTokens || []) {
-          if (!d.date?.startsWith(String(year)) || ccDays.has(d.date)) continue;
+          if (!d.date?.startsWith(String(year)) || d.date > last) continue;
           for (const [model, n] of Object.entries(d.tokensByModel || {})) {
             if (!(n > 0)) continue;
-            const mm = (A.models['claude-code|' + model] ||= { msgs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, cost: 0, costMsgs: 0, untyped: 0 });
+            const p = (per[model] ||= { stats: 0, main: 0, days: [] });
+            const have = main[model + '|' + d.date] || 0;
+            p.stats += n;
+            if (n > have) p.days.push([d.date, n - have]);
+          }
+        }
+        for (const [k, n] of Object.entries(main)) {
+          const [model, date] = [k.slice(0, k.lastIndexOf('|')), k.slice(k.lastIndexOf('|') + 1)];
+          if (per[model] && date <= last) per[model].main += n;
+        }
+        for (const [model, p] of Object.entries(per)) {
+          const gap = p.stats - p.main;
+          const short = p.days.reduce((a, [, s]) => a + s, 0);
+          if (gap <= 0 || !short) continue;
+          const mm = (A.models['claude-code|' + model] ||= { msgs: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, cost: 0, costMsgs: 0, untyped: 0 });
+          for (const [date, s] of p.days) {
+            const n = Math.round(gap * s / short);
             mm.untyped += n; src.tokens += n; add.tokens += n;
-            (A.days[d.date] ||= { prompts: 0, msgs: 0, minutes: 0, tokens: 0, sessions: 0 }).tokens += n;
+            (A.days[date] ||= { prompts: 0, msgs: 0, minutes: 0, tokens: 0, sessions: 0 }).tokens += n;
           }
         }
       } catch {}

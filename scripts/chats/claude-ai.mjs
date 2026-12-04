@@ -15,13 +15,14 @@ function messageText(m) {
 export default {
   id: 'claude-ai', label: 'Claude app',
   detect(arc) {
-    const f = arc.find(/(^|\/)conversations\.json$/)[0];
+    // Newer exports split into conversations-000.zip, ... holding conversations-000.json (or conversations.json).
+    const f = arc.find(/(^|\/)conversations(-\d+)?\.json$/)[0];
     if (!f) return false;
     const head = arc.read(f).subarray(0, 4000).toString('utf8');
     return /"chat_messages"|"sender"\s*:\s*"human"/.test(head) || (/"uuid"/.test(head) && !/"mapping"/.test(head));
   },
   read(arc, R, summary, seen, seenConv) {
-    for (const f of arc.find(/(^|\/)conversations\.json$/)) {
+    for (const f of arc.find(/(^|\/)conversations(-\d+)?\.json$/)) {
       const data = arc.json(f);
       const list = Array.isArray(data) ? data : Array.isArray(data?.conversations) ? data.conversations : [data];
       for (const conv of list) {

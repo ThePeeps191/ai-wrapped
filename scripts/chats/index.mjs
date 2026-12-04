@@ -5,6 +5,8 @@
 //   ChatGPT     Settings > Data controls > Export data      conversations.json or conversations-000.json... with a mapping tree
 //   Grok        accounts.x.ai/data or grok.com settings     prod-grok-backend.json with conversations[].responses[]
 //   DeepSeek    Settings > Data > Export all history        conversations.json with mapping + fragments, or chat_sessions/*.json
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRecorder } from '../lib/common.mjs';
 import { openArchive } from './archive.mjs';
@@ -23,9 +25,32 @@ export function detect(arc) {
 
 // inputs: paths (zip, folder, or json). Exports from the same service are read together, so a
 // conversation that appears in two of them (split zips, or a newer export of the same account) counts once.
+// Newer claude.ai exports arrive as a manifest JSON listing several zips (conversations-000.zip,
+// projects-000.zip, ...), each downloaded from its own link. Swap the manifest for the zips found next to
+// it or in the usual download folders, and say which are still missing.
+export function expandManifests(inputs, errors) {
+  const out = [];
+  for (const input of inputs) {
+    let m = null;
+    if (/\.json$/i.test(input)) { try { const j = JSON.parse(fs.readFileSync(input, 'utf8')); if (Array.isArray(j?.data_files)) m = j; } catch {} }
+    if (!m) { out.push(input); continue; }
+    const dirs = [...new Set([path.dirname(input), path.join(os.homedir(), 'Downloads')])];
+    const missing = [];
+    for (const f of m.data_files) {
+      const name = f.filename || path.basename(new URL(f.export_url || 'x:/').pathname);
+      const hit = dirs.map(d => path.join(d, name)).find(p => fs.existsSync(p));
+      if (hit) out.push(hit);
+      else if (/conversations|projects/.test(f.category || name)) missing.push(name);
+    }
+    if (missing.length) errors.push(`${path.basename(input)} is a manifest. Download ${missing.join(' and ')} from the links it lists (they expire 24 hours after the email), put ${missing.length > 1 ? 'them' : 'it'} next to the manifest, and run again.`);
+  }
+  return [...new Set(out)];
+}
+
 export function scanChats(inputs, year, log = () => {}) {
   const byService = new Map();
   const errors = [];
+  inputs = expandManifests(inputs, errors);
   for (const input of inputs) {
     let arc;
     try { arc = openArchive(input); } catch (e) { errors.push(`${input}: ${e.message}`); continue; }
