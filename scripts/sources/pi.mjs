@@ -13,7 +13,7 @@ function makeSource(id, label, maker, envVars, defaults) {
     find(ctx) {
       const tasks = [];
       const dirs = new Set();
-      for (const env of envVars) for (const d of homeDirs(ctx, env, [])) dirs.add(path.join(d, path.basename(d) === 'sessions' ? '' : 'sessions'));
+      for (const env of envVars) for (const d of homeDirs(ctx, env, [])) dirs.add(/SESSION_DIR$/.test(env) || path.basename(d) === 'sessions' ? d : path.join(d, 'sessions'));
       for (const d of homeDirs(ctx, null, defaults)) dirs.add(d);
       for (const root of dirs) {
         for (const f of walkFiles(root, n => n.endsWith('.jsonl'), ctx.year)) {
@@ -31,7 +31,16 @@ function makeSource(id, label, maker, envVars, defaults) {
       readJsonl(task.file, o => {
         const ts = Date.parse(o.timestamp) || 0;
         if (o.type === 'session') { if (o.cwd) { S.cwd = o.cwd; S.project = projectName(o.cwd); } return; }
-        if (o.type === 'model_change') { model = o.model || model; return; }
+        if (o.type === 'model_change') { model = o.model || (o.provider && o.modelId ? o.provider + '/' + o.modelId : o.modelId) || model; return; }
+        // Spend that never shows up as a transcript message: Pi's "usage" entries, omp's "model_usage",
+        // and the summaries written on compaction and branch switches.
+        const side = o.type === 'usage' || o.type === 'model_usage' ? o : (o.type === 'compaction' || o.type === 'branch_summary') && o.usage ? { usage: o.usage, model } : null;
+        if (side && side.usage && ts) {
+          const u = side.usage;
+          S.reply(ts, { id: o.id || `${base}:u${n++}`, model: side.model ? (side.provider ? side.provider + '/' + side.model : side.model) : model || 'unknown', cost: Number(u.cost?.total) || 0, countTurn: false,
+            usage: { input: u.input || 0, output: u.output || 0, cacheRead: u.cacheRead || 0, cacheWrite: (u.cacheWrite || 0) + (u.cacheWrite1h || 0), reasoning: u.reasoning || u.reasoningTokens || 0 } });
+          return;
+        }
         if (o.type !== 'message' || !o.message) { if (ts) S.touch(ts, null); return; }
         const m = o.message;
         const t = ts || Number(m.timestamp) || 0;
@@ -46,7 +55,7 @@ function makeSource(id, label, maker, envVars, defaults) {
         const mdl = m.model ? (m.provider ? m.provider + '/' + m.model : m.model) : model || 'unknown';
         S.reply(t, {
           id: o.id || m.responseId || `${base}:${n++}`, model: mdl, cost: Number(u.cost?.total) || 0,
-          usage: { input: u.input || 0, output: u.output || 0, cacheRead: u.cacheRead || 0, cacheWrite: u.cacheWrite || 0, reasoning: u.reasoningTokens || 0 },
+          usage: { input: u.input || 0, output: u.output || 0, cacheRead: u.cacheRead || 0, cacheWrite: (u.cacheWrite || 0) + (u.cacheWrite1h || 0), reasoning: u.reasoning || u.reasoningTokens || 0 },
         });
         for (const b of Array.isArray(m.content) ? m.content : []) {
           if (b?.type === 'text' && b.text) S.say(b.text);
@@ -61,5 +70,5 @@ function makeSource(id, label, maker, envVars, defaults) {
   };
 }
 
-export const pi = makeSource('pi', 'Pi', 'Mario Zechner', ['PI_CODING_AGENT_DIR', 'PI_AGENT_DIR'], ['.pi/agent/sessions']);
-export const omp = makeSource('omp', 'oh-my-pi', 'oh-my-pi', ['OMP_AGENT_DIR'], ['.omp/agent/sessions']);
+export const pi = makeSource('pi', 'Pi', 'Mario Zechner', ['PI_CODING_AGENT_SESSION_DIR', 'PI_CODING_AGENT_DIR', 'PI_AGENT_DIR'], ['.pi/agent/sessions']);
+export const omp = makeSource('omp', 'oh-my-pi', 'oh-my-pi', ['OMP_AGENT_DIR'], ['.omp/agent/sessions', '.local/share/omp/sessions']);

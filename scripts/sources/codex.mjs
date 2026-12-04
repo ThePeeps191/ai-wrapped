@@ -21,7 +21,10 @@ export default {
     const tasks = [];
     for (const home of homeDirs(ctx, 'CODEX_HOME', ['.codex'])) {
       for (const sub of ['sessions', 'archived_sessions']) {
-        for (const f of walkFiles(path.join(home, sub), n => /\.jsonl(\.zst)?$/.test(n), ctx.year)) {
+        const files = walkFiles(path.join(home, sub), n => /\.jsonl(\.zst)?$/.test(n), ctx.year);
+        const plain = new Set(files.filter(f => !isZstd(f.file)).map(f => f.file));
+        for (const f of files) {
+          if (isZstd(f.file) && plain.has(f.file.replace(/\.zst$/, ''))) continue;
           if (isZstd(f.file) && !hasZstd) { ctx.note('codex', 'Codex sessions are zstd-compressed; Node 22.15 or newer is needed to read them.'); continue; }
           tasks.push({ ...f, group: 'codex:' + path.basename(f.file) });
         }

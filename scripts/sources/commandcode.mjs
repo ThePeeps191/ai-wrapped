@@ -1,6 +1,7 @@
 // Command Code: ~/.commandcode/projects/<encoded cwd>/<session>.jsonl, one message per line:
 // {id, timestamp, sessionId, role: user|assistant|tool, content: string | [{type: text|tool-call|tool-result, toolName, input}]}.
-// The transcripts carry no token counts, so Command Code adds time, prompts and tools but not tokens.
+// Newer versions add usage: { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, costUsd } (disjoint buckets);
+// older transcripts carry no token counts, so they add time, prompts and tools only.
 import fs from 'node:fs';
 import path from 'node:path';
 import { homeDirs, walkFiles, readJsonl, cleanPrompt, textOf } from './util.mjs';
@@ -27,7 +28,9 @@ export default {
         const t = cleanPrompt(textOf(o.content));
         if (t && !t.startsWith('<')) S.prompt(ts, t, { dedupeKey: o.id }); else S.touch(ts, null);
       } else if (o.role === 'assistant') {
-        S.reply(ts, { id: o.id, model: o.model || model || 'unknown' });
+        const u = o.usage || o.message?.usage || {};
+        S.reply(ts, { id: o.id, model: o.model || o.message?.model || model || 'unknown', cost: Number(u.costUsd) || 0,
+          usage: { input: u.inputTokens || 0, output: u.outputTokens || 0, cacheRead: u.cacheReadTokens || 0, cacheWrite: u.cacheWriteTokens || 0 } });
         for (const b of Array.isArray(o.content) ? o.content : []) {
           if (b?.type === 'text') S.say(b.text);
           else if (b?.type === 'tool-call') { const a = b.input || {}; S.tool(b.toolName || 'tool', { file: a.filePath || a.absolutePath || a.path, command: a.command, content: a.content, newString: a.newValue }); }
