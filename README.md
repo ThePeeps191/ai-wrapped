@@ -30,9 +30,10 @@ The screenshots use sample data from a made-up user. Yours will show your own nu
 | Reasonix | `~/.reasonix` (Windows: `%APPDATA%\reasonix`) |
 | Gemini CLI, Qwen Code | `~/.gemini/tmp`, `~/.qwen/projects` |
 | Copilot CLI | `~/.copilot/session-state` |
+| Antigravity (desktop app and CLI) | `~/.gemini/antigravity`, `~/.gemini/antigravity-ide`, `~/.gemini/antigravity-cli` |
 | Kilo Code, Command Code | `~/.local/share/kilo/kilo.db`, `~/.commandcode/projects` |
 
-Each agent's usual env var override works too (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_DATA_DIR`, `GROK_HOME`, `PI_CODING_AGENT_DIR`, `DSH_HOME`, `REASONIX_HOME`, `GEMINI_CLI_HOME`, `QWEN_HOME`, `COPILOT_HOME`). Run `node scripts/wrapped.mjs --sources` to see what it finds.
+Each agent's usual env var override works too (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_DATA_DIR`, `GROK_HOME`, `PI_CODING_AGENT_DIR`, `DSH_HOME`, `REASONIX_HOME`, `GEMINI_CLI_HOME`, `QWEN_HOME`, `COPILOT_HOME`, `ANTIGRAVITY_DIR`, `ANTIGRAVITY_CLI_DIR`). Run `node scripts/wrapped.mjs --sources` to see what it finds.
 
 **Your other computers.** See [Use more than one computer](#use-more-than-one-computer).
 
