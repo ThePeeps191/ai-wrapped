@@ -171,8 +171,14 @@ for (const b of keep) {
     agents: Object.keys(b.agg.sources || {}).filter(k => (b.agg.sources[k].prompts || b.agg.sources[k].tokens)).map(sourceLabel),
   });
 }
+// Compare UTC offsets, not names: one machine may report "America/Edmonton" and another "UTC-7".
+const tzOffset = tz => {
+  const m = /^UTC([+-])(\d+(?:\.\d+)?)$/.exec(tz || '');
+  if (m) return (m[1] === '-' ? -1 : 1) * Number(m[2]);
+  try { const s = new Date().toLocaleString('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }); const o = /GMT([+-]\d+)?(?::(\d+))?/.exec(s); return o ? Number(o[1] || 0) + Math.sign(Number(o[1] || 0)) * Number(o[2] || 0) / 60 : tz; } catch { return tz; }
+};
 const tzs = [...new Set(machines.map(m => m.tz).filter(Boolean))];
-if (tzs.length > 1) notes.push(`Your machines are set to different time zones (${tzs.join(', ')}). Each one's hours are counted in its own local time.`);
+if (new Set(tzs.map(tzOffset)).size > 1) notes.push(`Your machines are set to different time zones (${tzs.join(', ')}). Each one's hours are counted in its own local time.`);
 const agentDayKeys = Object.entries(A.srcDays || {}).filter(([s]) => !isChat(s)).flatMap(([, d]) => Object.keys(d)).sort();
 const codeFirstDay = agentDayKeys[0] || null;
 const extraDays = Object.values(A.days).filter(d => d.history).length;
